@@ -12,6 +12,8 @@ import {RiskManager} from "../../../src/security/RiskManager.sol";
 /// @notice E2E fork tests for admin operations not covered in AdminOperations.t.sol.
 /// @dev Covers: interest rate model hot-swap, borrow cooldown, bad debt write-off, deficit elimination.
 contract AdminOpsExtended is E2EBase {
+    event DebtWrittenOff(uint256 indexed positionId, uint256 indexed marketId, uint256 amount, address caller);
+
     function setUp() public override {
         super.setUp();
 
@@ -137,6 +139,10 @@ contract AdminOpsExtended is E2EBase {
 
         // Write off bad debt via LendingEngine (onlyLiquidationEngine)
         if (remainingDebt > 0) {
+            // Assert DebtWrittenOff fires with the position, market, debt amount, and caller.
+            vm.expectEmit(true, true, false, true, address(lendingEngine));
+            emit DebtWrittenOff(positionId, ethUsdcMarketId, remainingDebt, address(liquidationEngine));
+
             vm.prank(address(liquidationEngine));
             lendingEngine.writeOffDebt(positionId);
 

@@ -49,6 +49,13 @@ contract LendingEngine is ILendingEngine, Initializable, UUPSUpgradeable, Reentr
 
     event BorrowCooldownUpdated(uint256 oldValue, uint256 newValue);
 
+    /// @notice Emitted when an underwater position's remaining debt is written off as bad debt.
+    /// @param positionId The position whose debt was written off
+    /// @param marketId The market that absorbed the deficit
+    /// @param amount The debt amount written off (borrow-asset decimals)
+    /// @param caller The liquidation engine that triggered the write-off
+    event DebtWrittenOff(uint256 indexed positionId, uint256 indexed marketId, uint256 amount, address caller);
+
     // --- ACL Helpers ---
     function _acl() internal view returns (ACLManager) {
         return core.aclManager();
@@ -314,6 +321,8 @@ contract LendingEngine is ILendingEngine, Initializable, UUPSUpgradeable, Reentr
                 RiskManager(rmAddr).recordRepay(debtUsd, pos.lpType);
             }
         }
+
+        emit DebtWrittenOff(positionId, pos.marketId, currentDebt, msg.sender);
     }
 
     // --- Storage Gap ---

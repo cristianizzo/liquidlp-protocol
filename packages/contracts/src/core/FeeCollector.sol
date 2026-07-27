@@ -193,7 +193,7 @@ contract FeeCollector is ReentrancyGuard {
     }
 
     /// @notice Sweep tokens that were sent directly to this contract (not via collectFee)
-    /// @dev Recovers balance - accumulatedFees[token] excess. Only callable by owner.
+    /// @dev Recovers balance - accumulatedFees[token] excess. Only callable by POOL_ADMIN.
     function sweepExcess(address token, address to) external onlyPoolAdmin nonReentrant {
         require(token != address(0) && to != address(0), "ZERO_ADDRESS");
         uint256 balance = IERC20(token).balanceOf(address(this));
