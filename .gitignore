@@ -41,6 +41,19 @@ lcov.info
 # Database
 pgdata/
 
+# Subgraph generated artifacts (regenerated from contracts by prepare-local + codegen)
+packages/subgraph/generated/
+packages/subgraph/build/
+packages/subgraph/abis/
+packages/subgraph/networks.json
+
+# Local deployment artifacts (anvil fork)
+packages/contracts/deployments/
+packages/contracts/broadcast/
+
+# Frontend generated addresses/ABIs (from prepare-frontend)
+packages/frontend/src/generated/
+
 # Docker
 docker-compose.override.yml
 
@@ -51,3 +64,7 @@ docs/*
 docs/security/
 
 CLAUDE.md
+
+# Next.js / TS build artifacts
+packages/frontend/next-env.d.ts
+packages/frontend/*.tsbuildinfo
