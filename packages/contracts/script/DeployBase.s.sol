@@ -99,12 +99,31 @@ abstract contract DeployBase is Script {
         _deployMarkets(cfg);
         _configureRoles(cfg);
         _createMarket(cfg);
+        _beforeGovernance(cfg);
         _deployTimelock(cfg);
 
         vm.stopBroadcast();
 
         _logAddresses(cfg);
+        _afterRun(cfg);
     }
+
+    /// @notice Optional post-deploy hook (default no-op). Subclasses may override to
+    ///         persist deployed addresses (e.g. Local writes a deployments JSON for tooling).
+    function _afterRun(ChainConfig memory cfg) internal virtual {}
+
+    /// @notice Optional hook run AFTER market creation but BEFORE governance handoff, while the
+    ///         deployer still holds POOL_ADMIN (default no-op). Local uses it to relax oracle
+    ///         staleness for the fork (real feeds can lag well past the 1h default).
+    function _beforeGovernance(ChainConfig memory cfg) internal virtual {}
+
+    /// @notice Optional hook run at the end of _deployOracles (default no-op). Local registers
+    ///         extra stablecoin price feeds (USDT/DAI) here so their markets can be valued.
+    function _afterOracles(ChainConfig memory cfg) internal virtual {}
+
+    /// @notice Optional hook run at the end of _createMarket (default no-op). Local creates the
+    ///         extra borrow-asset markets (V2->USDT, V2->DAI) here.
+    function _afterMarkets(ChainConfig memory cfg) internal virtual {}
 
     // --- Deploy Steps ---
 
@@ -177,6 +196,8 @@ abstract contract DeployBase is Script {
         // PriceFeedRegistry (for cross-decimal HF/LTV)
         priceFeedRegistry.setPriceFeed(cfg.stablecoin, cfg.clStablecoinUsd);
         priceFeedRegistry.setPriceFeed(cfg.weth, cfg.clNativeUsd);
+
+        _afterOracles(cfg);
     }
 
     function _deployAdapters(ChainConfig memory cfg) internal {
@@ -247,12 +268,27 @@ abstract contract DeployBase is Script {
         if (cfg.v2Factory != address(0)) {
             _createAndWireMarket(ILPAdapter.LPType.UniswapV2, cfg);
         }
+
+        _afterMarkets(cfg);
     }
 
     function _createAndWireMarket(ILPAdapter.LPType lpType, ChainConfig memory cfg) internal {
-        (uint256 marketId,) = marketFactory.createMarket(
+        _createAndWireMarketFor(lpType, cfg.stablecoin, cfg);
+    }
+
+    /// @notice Create a market for a specific (lpType, borrowAsset) and wire the FeeCollector.
+    /// @dev Subclasses (e.g. Local) use this from _afterMarkets to add extra borrow-asset markets.
+    function _createAndWireMarketFor(
+        ILPAdapter.LPType lpType,
+        address borrowAsset,
+        ChainConfig memory cfg
+    )
+        internal
+        returns (uint256 marketId)
+    {
+        (marketId,) = marketFactory.createMarket(
             lpType,
-            cfg.stablecoin,
+            borrowAsset,
             cfg.maxLtv,
             cfg.liquidationThreshold,
             cfg.liquidationBonus,
@@ -267,7 +303,7 @@ abstract contract DeployBase is Script {
         Market(marketAddr).setFeeCollector(address(feeCollector));
     }
 
-    function _deployTimelock(ChainConfig memory cfg) internal {
+    function _deployTimelock(ChainConfig memory cfg) internal virtual {
         require(cfg.multisig != address(0), "ZERO_MULTISIG");
 
         address[] memory proposers = new address[](1);

@@ -21,8 +21,11 @@ type Position @entity {
 
 type Market @entity {
   id: ID!
+  address: Bytes!
   lpType: String!
   borrowAsset: Bytes!
+  symbol: String!
+  decimals: Int!
   totalSupply: BigDecimal!
   totalBorrow: BigDecimal!
   utilization: BigDecimal!
@@ -30,7 +33,17 @@ type Market @entity {
   borrowRate: BigDecimal!
   maxLtv: BigInt!
   positions: [Position!]! @derivedFrom(field: "market")
+  supplyPositions: [SupplyPosition!]! @derivedFrom(field: "market")
   createdAt: BigInt!
+}
+
+type SupplyPosition @entity {
+  id: ID! # marketId-user
+  market: Market!
+  user: Bytes!
+  shares: BigInt!
+  suppliedAmount: BigDecimal! # cumulative net supplied, human units
+  updatedAt: BigInt!
 }
 
 type BorrowEvent @entity(immutable: true) {

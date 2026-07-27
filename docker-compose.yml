@@ -3,22 +3,85 @@ services:
     image: ghcr.io/foundry-rs/foundry:latest
     entrypoint: ["anvil"]
     command:
+      # Fork at LATEST (no pinned block): anvil stamps new blocks with real wall-clock time,
+      # so the forked Chainlink feeds must also be ~current or the oracle rejects them as
+      # STALE_PRICE (maxStaleness is capped at 24h). Pinning an old block breaks this.
       - "--fork-url"
-      - "${ETH_RPC_URL}"
+      - "https://lb.drpc.org/ogrpc?network=ethereum&dkey=${DRPC_KEY}" # dRPC mainnet (key from .env)
       - "--host"
       - "0.0.0.0"
-      - "--block-time"
-      - "12"
+      # No --block-time: mine on demand (a block per tx). Idle produces no blocks, which avoids the
+      # anvil `do_mine_block` panic seen when idle-mining empty blocks continuously. run.sh mines a
+      # few extra blocks after seeding so graph-node can finalize the last events.
       - "--chain-id"
-      - "1"
+      - "1337" # NOT 1: lets MetaMask add the fork as a custom network (chainId 1 collides with real mainnet)
     ports:
-      - "8545:8545"
+      - "8547:8545" # host 8547 -> container 8545 (avoid the SSH-forwarded mainnet RPC on host :8545/:8546)
     env_file:
       - .env
-    restart: unless-stopped
+    # NOT unless-stopped: a restart re-forks at a new block and silently wipes all deployed state.
+    # Better to stay down (visible) so you knowingly re-run deploy+seed.
+    restart: "no"
     healthcheck:
       test: ["CMD", "cast", "block-number", "--rpc-url", "http://localhost:8545"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  # --- Indexer stack (graph-node + ipfs + postgres) ---
+  # graph-node reaches anvil over the compose network as http://anvil:8545 (container port),
+  # independent of the host :8547 mapping. The chain is labelled "mainnet" to match
+  # `network: mainnet` in packages/subgraph/subgraph.yaml.
+  graph-node:
+    image: graphprotocol/graph-node:v0.35.1
+    depends_on:
+      anvil:
+        condition: service_healthy
+      ipfs:
+        condition: service_started
+      postgres:
+        condition: service_started
+    ports:
+      - "8000:8000" # GraphQL HTTP (queries)
+      - "8001:8001" # GraphQL WS (subscriptions)
+      - "8020:8020" # JSON-RPC (subgraph deploy)
+      - "8030:8030" # subgraph indexing status
+      - "8040:8040" # prometheus metrics
+    environment:
+      postgres_host: postgres
+      postgres_user: graph-node
+      postgres_pass: let-me-in
+      postgres_db: graph-node
+      ipfs: "ipfs:5001"
+      ethereum: "mainnet:http://anvil:8545"
+      GRAPH_LOG: info
+    restart: unless-stopped
+
+  ipfs:
+    image: ipfs/kubo:v0.17.0
+    ports:
+      - "5001:5001"
+    volumes:
+      - ipfs-data:/data/ipfs
+
+  postgres:
+    image: postgres:14
+    command:
+      - "postgres"
+      - "-cshared_preload_libraries=pg_stat_statements"
+    environment:
+      POSTGRES_USER: graph-node
+      POSTGRES_PASSWORD: let-me-in
+      POSTGRES_DB: graph-node
+      # graph-node requires C locale for deterministic ordering
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+    volumes:
+      # Named volume (not a bind mount) so `docker compose down -v` fully resets graph-node state.
+      # This matters because anvil re-forks reset the chain head — graph-node must start fresh or it
+      # rejects the (now-lower) head as "provider went backwards".
+      - pg-data:/var/lib/postgresql/data
+
+volumes:
+  ipfs-data:
+  pg-data:
