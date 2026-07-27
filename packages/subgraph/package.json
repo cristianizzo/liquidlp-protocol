@@ -6,6 +6,11 @@
     "codegen": "graph codegen",
     "build": "graph codegen && graph build",
     "deploy": "graph deploy liquidlp/liquidlp-protocol",
+    "prepare-local": "node scripts/prepare-local.mjs",
+    "build-local": "graph codegen && graph build --network mainnet",
+    "create-local": "graph create --node http://localhost:8020 aurelia/local",
+    "remove-local": "graph remove --node http://localhost:8020 aurelia/local",
+    "deploy-local": "graph codegen && graph deploy --node http://localhost:8020 --ipfs http://localhost:5001 --network mainnet --version-label v0.0.1 aurelia/local",
     "test": "graph test",
     "clean": "rm -rf build generated"
   },
